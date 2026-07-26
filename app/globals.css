@@ -1,0 +1,109 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  background: #0c2a46;
+}
+
+body {
+  font-family: var(--font-barlow), sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Display face for the game-show numerals and headings. */
+.display {
+  font-family: var(--font-lilita), cursive;
+}
+
+input,
+button,
+textarea {
+  font-family: var(--font-barlow), sans-serif;
+}
+
+a {
+  color: #14a39a;
+}
+a:hover {
+  color: #ffc51a;
+}
+
+/* Projector screen fills the viewport exactly — no scrollbars. Scoped to the
+   public page so the admin screen keeps scrolling normally. */
+body:has(.public-screen) {
+  overflow: hidden;
+  background: #11375b;
+}
+
+@keyframes flipIn {
+  0% {
+    transform: rotateX(90deg);
+    opacity: 0;
+  }
+  100% {
+    transform: rotateX(0);
+    opacity: 1;
+  }
+}
+@keyframes popIn {
+  0% {
+    transform: scale(0.3);
+    opacity: 0;
+  }
+  70% {
+    transform: scale(1.15);
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+@keyframes strikeShake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-14px);
+  }
+  40% {
+    transform: translateX(12px);
+  }
+  60% {
+    transform: translateX(-8px);
+  }
+  80% {
+    transform: translateX(6px);
+  }
+}
+@keyframes confettiFall {
+  0% {
+    transform: translateY(-6vh) rotate(0);
+  }
+  100% {
+    transform: translateY(106vh) rotate(720deg);
+  }
+}
+@keyframes pulseGlow {
+  0%,
+  100% {
+    box-shadow: 0 0 24px rgba(255, 197, 26, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 60px rgba(255, 197, 26, 0.8);
+  }
+}
+@keyframes floaty {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-12px);
+  }
+}
