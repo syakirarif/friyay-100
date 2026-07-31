@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useGameState } from '@/lib/useGameState';
-import { setSoundEnabled, sfx } from '@/lib/sfx';
+import { setMusic, setSoundEnabled, sfx } from '@/lib/sfx';
 
 const COLORS = ['#14A39A', '#FF6922'] as const;
 const ENVELOPE_COLORS = ['#FFC51A', '#FF6922', '#14A39A', '#E7282D'];
@@ -12,8 +12,10 @@ export default function Public() {
   const [now, setNow] = useState(0);
   const [showStrike, setShowStrike] = useState(false);
   const [strikeCount, setStrikeCount] = useState(1);
+  const [showWrongBuzz, setShowWrongBuzz] = useState(false);
   const [soundOn, setSoundOn] = useState(false);
   const strikeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const wrongBuzzTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const buzzedRef = useRef<number | null>(null);
 
   // One-shot effects ride on monotonic counters, not on state equality:
@@ -22,13 +24,20 @@ export default function Public() {
     if (!prev) return;
     if (next.strikeSeq > prev.strikeSeq) {
       sfx('strike');
-      setShowStrike(true);
-      setStrikeCount(next.strikes);
-      if (strikeTimer.current) clearTimeout(strikeTimer.current);
-      strikeTimer.current = setTimeout(() => setShowStrike(false), 1600);
+      if (next.strikes > prev.strikes) {
+        // Real STRIKE — show accumulated X count overlay
+        setShowStrike(true);
+        setStrikeCount(next.strikes);
+        if (strikeTimer.current) clearTimeout(strikeTimer.current);
+        strikeTimer.current = setTimeout(() => setShowStrike(false), 1600);
+      } else {
+        // Wrong Buzz — single centered X, no strike balance change
+        setShowWrongBuzz(true);
+        if (wrongBuzzTimer.current) clearTimeout(wrongBuzzTimer.current);
+        wrongBuzzTimer.current = setTimeout(() => setShowWrongBuzz(false), 1600);
+      }
     }
     if (next.revealSeq > prev.revealSeq) sfx('reveal');
-    if (next.phase === 'winner' && prev.phase !== 'winner') sfx('fanfare');
     if (next.phase === 'round' && prev.phase !== 'round') sfx('roundStart');
     if (next.phase === 'teams' && prev.phase !== 'teams') sfx('roundStart');
     if (next.phase === 'envelopes' && prev.phase !== 'envelopes') sfx('whoosh');
@@ -39,6 +48,7 @@ export default function Public() {
     return () => {
       clearInterval(t);
       if (strikeTimer.current) clearTimeout(strikeTimer.current);
+      if (wrongBuzzTimer.current) clearTimeout(wrongBuzzTimer.current);
     };
   }, []);
 
@@ -77,6 +87,15 @@ export default function Public() {
 
   // Before the first fetch resolves the projector shows the title screen.
   const phase = gs?.phase ?? 'idle';
+
+  // Background music follows the phase: the round (a question in play) uses the
+  // game track, the winner screen the celebration track, and every other phase
+  // the default bed. setMusic no-ops while sound is muted, so the right track is
+  // ready the moment the host enables sound.
+  useEffect(() => {
+    setMusic(phase === 'winner' ? 'fanfare' : phase === 'round' ? 'game' : 'music');
+  }, [phase]);
+
   const cur = gs && gs.current != null ? gs.questions[gs.current] : null;
   const remaining = gs?.timerEnd ? Math.max(0, Math.ceil((gs.timerEnd - now) / 1000)) : null;
   const isRound = phase === 'round' && !!cur;
@@ -428,98 +447,96 @@ export default function Public() {
             minHeight: 0,
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '1.5vw' }}>
-            <div
-              className="display"
-              style={{
-                background: '#FF6922',
-                color: '#fff',
-                fontSize: '1.8vw',
-                padding: '.5vw 1.2vw',
-                borderRadius: '.8vw',
-                boxShadow: '0 6px 16px rgba(0,0,0,.35)',
-              }}
-            >
-              Q{gs.current! + 1}
+          <div style={{ display: 'flex', alignItems: 'center' }}>
+            {/* Left: Q badge */}
+            <div style={{ flex: 1, display: 'flex', alignItems: 'center' }}>
+              <div
+                className="display"
+                style={{
+                  background: '#FF6922',
+                  color: '#fff',
+                  fontSize: '2.4vw',
+                  padding: '.7vw 1.6vw',
+                  borderRadius: '1vw',
+                  boxShadow: '0 6px 16px rgba(0,0,0,.35)',
+                }}
+              >
+                Q{gs.current! + 1}
+              </div>
             </div>
-            <div
-              style={{
-                flex: 1,
-                fontSize: '2.2vw',
-                fontWeight: 700,
-                lineHeight: 1.2,
-                textWrap: 'pretty',
-              }}
-            >
-              {cur.q}
-            </div>
-            {remaining != null && (
+            {/* Center: timer + POT */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '1.2vw' }}>
+              {remaining != null && (
+                <div
+                  style={{
+                    background: remaining <= 10 ? '#E7282D' : '#14A39A',
+                    borderRadius: '1vw',
+                    padding: '.7vw 1.8vw',
+                    textAlign: 'center',
+                    animation: 'popIn .3s ease',
+                  }}
+                >
+                  <div
+                    style={{
+                      fontSize: '1.1vw',
+                      fontWeight: 700,
+                      letterSpacing: 2,
+                      color: 'rgba(255,255,255,.7)',
+                    }}
+                  >
+                    TIME
+                  </div>
+                  <div className="display" style={{ fontSize: '3.2vw', lineHeight: 1 }}>
+                    {remaining}
+                  </div>
+                </div>
+              )}
               <div
                 style={{
-                  background: remaining <= 10 ? '#E7282D' : '#14A39A',
+                  background: '#0B2540',
+                  border: '3px solid #FFC51A',
                   borderRadius: '1vw',
-                  padding: '.5vw 1.4vw',
+                  padding: '.7vw 2vw',
                   textAlign: 'center',
-                  animation: 'popIn .3s ease',
+                  animation: 'pulseGlow 2.5s ease-in-out infinite',
                 }}
               >
                 <div
-                  style={{
-                    fontSize: '.9vw',
-                    fontWeight: 700,
-                    letterSpacing: 2,
-                    color: 'rgba(255,255,255,.7)',
-                  }}
+                  style={{ fontSize: '1.1vw', fontWeight: 700, letterSpacing: 2, color: '#FFC51A' }}
                 >
-                  TIME
+                  POT
                 </div>
-                <div className="display" style={{ fontSize: '2.6vw', lineHeight: 1 }}>
-                  {remaining}
+                <div
+                  className="display"
+                  style={{ fontSize: '3.2vw', lineHeight: 1, color: '#FFC51A' }}
+                >
+                  {gs.pot}
                 </div>
-              </div>
-            )}
-            <div
-              style={{
-                background: '#0B2540',
-                border: '3px solid #FFC51A',
-                borderRadius: '1vw',
-                padding: '.5vw 1.6vw',
-                textAlign: 'center',
-                animation: 'pulseGlow 2.5s ease-in-out infinite',
-              }}
-            >
-              <div
-                style={{ fontSize: '.9vw', fontWeight: 700, letterSpacing: 2, color: '#FFC51A' }}
-              >
-                POT
-              </div>
-              <div
-                className="display"
-                style={{ fontSize: '2.6vw', lineHeight: 1, color: '#FFC51A' }}
-              >
-                {gs.pot}
               </div>
             </div>
-            <div style={{ display: 'flex', gap: '.6vw' }}>
-              {[0, 1, 2].map((i) => (
-                <div
-                  key={i}
-                  className="display"
-                  style={{
-                    width: '3vw',
-                    height: '3vw',
-                    borderRadius: '.6vw',
-                    background: i < gs.strikes ? '#E7282D' : '#0B2540',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    fontSize: '2vw',
-                    color: i < gs.strikes ? '#fff' : '#1E4A73',
-                  }}
-                >
-                  ✕
-                </div>
-              ))}
+            {/* Right: strike squares */}
+            <div style={{ flex: 1, display: 'flex', justifyContent: 'flex-end' }}>
+              <div style={{ display: 'flex', gap: '.8vw' }}>
+                {[0, 1, 2].map((i) => (
+                  <div
+                    key={i}
+                    className="display"
+                    style={{
+                      width: '3.8vw',
+                      height: '3.8vw',
+                      borderRadius: '.8vw',
+                      background: i < gs.strikes ? '#E7282D' : '#0B2540',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      fontSize: '2.6vw',
+                      color: i < gs.strikes ? '#fff' : '#1E4A73',
+                    }}
+                  >
+                    ✕
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
 
@@ -527,8 +544,8 @@ export default function Public() {
             style={{
               flex: 1,
               display: 'grid',
-              gridTemplateColumns: '1fr 1fr',
-              gridAutoFlow: 'column',
+              gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)',
+              gridAutoFlow: 'row',
               gridTemplateRows: `repeat(${boardRows},1fr)`,
               gap: '1vw',
               minHeight: 0,
@@ -577,18 +594,22 @@ export default function Public() {
                   <div
                     style={{
                       flex: 1,
+                      minWidth: 0,
                       fontSize: '2vw',
                       fontWeight: 700,
                       textTransform: 'uppercase',
                       letterSpacing: 1,
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap',
+                      lineHeight: 1.15,
+                      overflowWrap: 'break-word',
+                      wordBreak: 'break-word',
                     }}
                   >
                     {rev ? f.a.t : ''}
                   </div>
-                  <div className="display" style={{ fontSize: '2.4vw', color: '#FFC51A' }}>
+                  <div
+                    className="display"
+                    style={{ fontSize: '2.4vw', color: '#FFC51A', flexShrink: 0 }}
+                  >
                     {rev ? f.a.p : ''}
                   </div>
                 </div>
@@ -705,6 +726,33 @@ export default function Public() {
               ✕
             </div>
           ))}
+        </div>
+      )}
+
+      {showWrongBuzz && (
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            background: 'rgba(11,20,35,.75)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 50,
+            animation: 'strikeShake .5s ease',
+          }}
+        >
+          <div
+            className="display"
+            style={{
+              fontSize: '16vw',
+              color: '#E7282D',
+              textShadow: '0 0 60px rgba(231,40,45,.8)',
+              animation: 'popIn .3s ease',
+            }}
+          >
+            ✕
+          </div>
         </div>
       )}
 

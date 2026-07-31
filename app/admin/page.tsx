@@ -412,7 +412,13 @@ export default function Admin() {
               <div style={{ ...label, fontSize: 13, marginBottom: 10 }}>
                 ENVELOPES — click the number the participant picked
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5,1fr)', gap: 12 }}>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))',
+                  gap: 12,
+                }}
+              >
                 {gs.questions.map((q, i) => {
                   const used = gs.used.includes(i);
                   const has = !!q.q.trim();
@@ -526,6 +532,21 @@ export default function Admin() {
                   }}
                 >
                   ✕ STRIKE ({gs.strikes}/3)
+                </button>
+                <button
+                  className="display"
+                  onClick={() => update((g) => { g.strikeSeq++; })}
+                  style={{
+                    cursor: 'pointer',
+                    border: '2px solid #E7282D',
+                    background: 'transparent',
+                    color: '#E7282D',
+                    fontSize: 18,
+                    padding: '8px 16px',
+                    borderRadius: 10,
+                  }}
+                >
+                  ✕ WRONG BUZZ
                 </button>
                 <button
                   onClick={() =>

@@ -2,10 +2,19 @@
 // drop MP3s into public/sfx/ and they get used; anything missing falls back to
 // the synthesized tones below, so the show always has sound.
 //
+// Mutually-exclusive background music tracks, driven by the game phase:
+//   music.mp3   — the default bed (title / teams / envelopes)
+//   game.mp3    — the answer-board bed while a question is in play (round)
+//   fanfare.mp3 — the winner celebration; replaces the bed on the winner screen
+// Switching tracks stops the other. music.mp3 and game.mp3 have no synth
+// fallback (silence if absent); fanfare falls back to a one-shot synth sting so
+// the winner screen still lands even without the file.
+//
 // Files are probed once, when the host enables sound — that click is also the
 // user gesture browsers require before any audio may play.
 
-export type SfxName = 'reveal' | 'strike' | 'timeUp' | 'roundStart' | 'whoosh' | 'fanfare';
+export type SfxName = 'reveal' | 'strike' | 'timeUp' | 'roundStart' | 'whoosh';
+export type MusicName = 'music' | 'game' | 'fanfare';
 
 const FILES: Record<SfxName, string> = {
   reveal: '/sfx/reveal.mp3',
@@ -13,15 +22,23 @@ const FILES: Record<SfxName, string> = {
   timeUp: '/sfx/time-up.mp3',
   roundStart: '/sfx/round-start.mp3',
   whoosh: '/sfx/whoosh.mp3',
+};
+const MUSIC_FILES: Record<MusicName, string> = {
+  music: '/sfx/music.mp3',
+  game: '/sfx/game.mp3',
   fanfare: '/sfx/fanfare.mp3',
 };
-const MUSIC_FILE = '/sfx/music.mp3';
-const MUSIC_VOLUME = 0.25; // sits under the effects
+const MUSIC_VOLUME: Record<MusicName, number> = {
+  music: 0.3, // sits under the effects
+  game: 0.3, // the in-round bed, under the reveal/strike/timer effects
+  fanfare: 0.3, // the winner celebration bed
+};
 
 let enabled = false;
 let probed = false;
 const clips = new Map<SfxName, HTMLAudioElement>(); // only files that actually loaded
-let music: HTMLAudioElement | null = null;
+const musicClips = new Map<MusicName, HTMLAudioElement>();
+let currentTrack: MusicName | null = 'music'; // the track the current phase wants
 
 function probeFiles() {
   if (probed) return;
@@ -37,22 +54,49 @@ function probeFiles() {
     });
   }
 
-  const m = new Audio(MUSIC_FILE);
-  m.preload = 'auto';
-  m.loop = true;
-  m.volume = MUSIC_VOLUME;
-  m.addEventListener(
-    'canplaythrough',
-    () => {
-      music = m;
-      if (enabled) void m.play().catch(() => {});
-    },
-    { once: true },
-  );
-  m.addEventListener('error', () => {
-    music = null;
-    console.info(`[sfx] ${MUSIC_FILE} not available — no background music`);
-  });
+  for (const [name, src] of Object.entries(MUSIC_FILES) as [MusicName, string][]) {
+    const m = new Audio(src);
+    m.preload = 'auto';
+    m.loop = true;
+    m.volume = MUSIC_VOLUME[name];
+    m.addEventListener(
+      'canplaythrough',
+      () => {
+        musicClips.set(name, m);
+        if (enabled && currentTrack === name) void m.play().catch(() => {});
+      },
+      { once: true },
+    );
+    m.addEventListener('error', () => {
+      musicClips.delete(name);
+      console.info(`[sfx] ${src} not available — no ${name} music`);
+    });
+  }
+}
+
+// Play the desired track, pause the others. Called on enable and on switch.
+function applyMusic() {
+  for (const [name, el] of musicClips) {
+    if (name !== currentTrack && !el.paused) el.pause();
+  }
+  if (!enabled || !currentTrack) return;
+  const el = musicClips.get(currentTrack);
+  if (el) {
+    void el.play().catch(() => {});
+  } else if (currentTrack === 'fanfare') {
+    // No file — a one-shot synth sting so the winner screen still lands.
+    synth('fanfare');
+  }
+}
+
+// Switch the background track (driven by phase). No-op if already on it, so
+// moving between the non-winner phases doesn't restart music.mp3.
+export function setMusic(track: MusicName | null) {
+  if (track === currentTrack) return;
+  currentTrack = track;
+  const el = track ? musicClips.get(track) : undefined;
+  if (el) el.currentTime = 0; // a switch restarts the incoming track
+  applyMusic();
 }
 
 // Sound starts muted; browsers only allow audio after a user gesture, which is
@@ -62,9 +106,9 @@ export function setSoundEnabled(on: boolean) {
   if (on) {
     probeFiles();
     void ctx().resume();
-    if (music) void music.play().catch(() => {});
+    applyMusic();
   } else {
-    music?.pause();
+    for (const el of musicClips.values()) el.pause();
   }
 }
 
@@ -82,6 +126,8 @@ export function sfx(name: SfxName) {
 }
 
 // --- Synthesized fallback -------------------------------------------------
+
+type SynthName = SfxName | 'fanfare';
 
 let ac: AudioContext | null = null;
 
@@ -109,7 +155,7 @@ function tone(freq: number, dur: number, type: OscillatorType, when: number, vol
   o.stop(c.currentTime + when + dur + 0.05);
 }
 
-function synth(name: SfxName) {
+function synth(name: SynthName) {
   try {
     if (name === 'reveal') {
       tone(660, 0.15, 'triangle', 0, 0.3);
